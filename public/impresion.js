@@ -14,8 +14,8 @@ const Impresion = (() => {
     {
       id: 'termica80',
       nombre: 'Ticketera 80 mm',
-      detalle: 'Rollo térmico, blanco y negro',
-      papel: { ancho: 80, alto: 100, margen: 4 },
+      detalle: 'Rollo térmico, 80 × 55 mm, blanco y negro',
+      papel: { ancho: 80, alto: 55, margen: 3 },
       plantilla: 'rollo',
       ticketsPorPagina: 1,
       conQr: true,
@@ -23,8 +23,8 @@ const Impresion = (() => {
     {
       id: 'termica58',
       nombre: 'Ticketera 58 mm',
-      detalle: 'Rollo térmico, blanco y negro',
-      papel: { ancho: 58, alto: 90, margen: 3 },
+      detalle: 'Rollo térmico, 58 × 50 mm, blanco y negro',
+      papel: { ancho: 58, alto: 50, margen: 2.5 },
       plantilla: 'rollo',
       ticketsPorPagina: 1,
       conQr: true,
@@ -110,23 +110,15 @@ const Impresion = (() => {
 
     rollo: (b, sorteo, qr) => `
       <article class="rollo">
-        <header class="rollo-cabecera">
-          <p class="rollo-marca">${escaparHtml(sorteo.negocio)}</p>
-          <p class="rollo-titulo">${escaparHtml(sorteo.titulo)}</p>
-        </header>
-        <p class="rollo-etiqueta">NÚMERO</p>
-        <p class="rollo-numero">${escaparHtml(b.numero)}</p>
-        <p class="rollo-posicion">${posicion(b)}</p>
-        <dl class="rollo-datos">
-          <dt>Participante</dt><dd>${escaparHtml(b.nombre)}</dd>
-          ${b.dni ? `<dt>${tipoDocumento(b.dni)}</dt><dd>${escaparHtml(numeroDocumento(b.dni))}</dd>` : ''}
-          ${b.celular ? `<dt>Celular</dt><dd>${escaparHtml(b.celular)}</dd>` : ''}
-          ${sorteo.fecha ? `<dt>Sorteo</dt><dd>${formatearFecha(sorteo.fecha)}</dd>` : ''}
-        </dl>
-        <footer class="rollo-pie">
+        <header class="rollo-cabecera"><b>${escaparHtml(sorteo.negocio)}</b> · ${escaparHtml(sorteo.titulo)}</header>
+        <div class="rollo-centro">
+          <div class="rollo-numero"><small>N°</small>${escaparHtml(b.numero)}<span>${posicion(b)}</span></div>
           ${imagenQr(qr, 'qr')}
-          <p>Código ${escaparHtml(b.codigo)}</p>
-        </footer>
+        </div>
+        <p class="rollo-nombre">${escaparHtml(b.nombre)}</p>
+        <p class="rollo-linea">${escaparHtml(lineaContacto(b))}</p>
+        <p class="rollo-linea">${sorteo.fecha ? `Sorteo ${formatearFecha(sorteo.fecha)} · ` : ''}Cód. ${escaparHtml(b.codigo)}</p>
+        <footer class="rollo-corte">✂ - - - - - - - - - - - - - - - -</footer>
       </article>`,
 
     etiqueta: (b, sorteo, qr) => `
@@ -192,18 +184,17 @@ const Impresion = (() => {
       .talon-qr b { max-width: 100%; margin-top: 1mm; font-size: 8pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }`,
 
     rollo: `
-      .rollo { height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-      .rollo-cabecera { width: 100%; padding-bottom: 2mm; border-bottom: .5mm dashed #000; }
-      .rollo-marca { font-size: 11pt; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; }
-      .rollo-titulo { margin-top: 1mm; font-size: 9pt; font-weight: 700; line-height: 1.2; }
-      .rollo-etiqueta { margin-top: 2.5mm; font-size: 8pt; font-weight: 700; letter-spacing: 2px; }
-      .rollo-numero { width: 100%; border: .7mm solid #000; border-radius: 2mm; font-size: var(--tamano-numero); font-weight: 900; line-height: 1.1; }
-      .rollo-posicion { margin-top: 1mm; font-size: 8pt; font-weight: 700; }
-      .rollo-datos { width: 100%; margin-top: 2mm; display: grid; grid-template-columns: auto 1fr; gap: .8mm 2mm; text-align: left; font-size: 8.5pt; }
-      .rollo-datos dt { font-weight: 400; }
-      .rollo-datos dd { font-weight: 700; text-transform: uppercase; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-      .rollo-pie { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 1mm; font-size: 8pt; font-weight: 700; }
-      .rollo-pie .qr { width: var(--tamano-qr); height: var(--tamano-qr); }`,
+      .rollo { height: 100%; display: flex; flex-direction: column; gap: 1mm; }
+      .rollo-cabecera { font-size: 7.5pt; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 1mm; border-bottom: .4mm dashed #000; }
+      .rollo-cabecera b { font-weight: 900; letter-spacing: 1px; }
+      .rollo-centro { display: flex; align-items: center; gap: 2mm; }
+      .rollo-numero { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: .5mm 1mm; border: .6mm solid #000; border-radius: 1.5mm; font-size: var(--tamano-numero); font-weight: 900; line-height: 1; }
+      .rollo-numero small { font-size: 6.5pt; letter-spacing: 1px; }
+      .rollo-numero span { font-size: 6.5pt; font-weight: 700; margin-top: .5mm; }
+      .rollo-centro .qr { flex: none; width: var(--tamano-qr); height: var(--tamano-qr); }
+      .rollo-nombre { font-size: 8.5pt; font-weight: 900; text-transform: uppercase; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .rollo-linea { font-size: 7pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .rollo-corte { margin-top: auto; text-align: center; font-size: 7pt; letter-spacing: 1px; overflow: hidden; white-space: nowrap; }`,
 
     etiqueta: `
       .etiqueta { height: 100%; display: flex; align-items: center; gap: 2.5mm; }
@@ -225,8 +216,8 @@ const Impresion = (() => {
   };
 
   const VARIABLES_POR_FORMATO = {
-    termica80: '--tamano-numero: 34pt; --tamano-qr: 26mm;',
-    termica58: '--tamano-numero: 26pt; --tamano-qr: 20mm;',
+    termica80: '--tamano-numero: 30pt; --tamano-qr: 21mm;',
+    termica58: '--tamano-numero: 22pt; --tamano-qr: 17mm;',
   };
 
   function paginar(boletos, porPagina) {
@@ -265,7 +256,7 @@ const Impresion = (() => {
   <div class="barra">
     <button type="button" onclick="print()">Imprimir</button>
     <span>${formato.nombre} · ${cantidad}</span>
-    <small>Al imprimir elige papel de ${ancho} × ${alto} mm, márgenes: ninguno y escala: 100 %.</small>
+    <small>Al imprimir elige papel de ${ancho} × ${alto} mm, márgenes: ninguno y escala: 100 %.${formato.plantilla === 'rollo' ? ' Para que corte en cada número, activa en tu ticketera «cortar después de cada página».' : ''}</small>
   </div>
   ${paginas}
   <script>window.addEventListener('load', () => setTimeout(() => print(), 300));</script>
