@@ -158,7 +158,7 @@ const Impresion = (() => {
     @media print {
       html, body { background: #fff; }
       .barra { display: none; }
-      .pagina { margin: 0; box-shadow: none; ${papel.alto ? '' : 'width: 100%; max-width: ' + papel.ancho + 'mm;'} }
+      .pagina { margin: 0; box-shadow: none; }
     }`;
 
   const ESTILOS_PLANTILLA = {
@@ -228,6 +228,19 @@ const Impresion = (() => {
     return paginas;
   }
 
+  const ajustarAltoAlTicket = (ancho) => `
+    (() => {
+      const paginas = [...document.querySelectorAll('.pagina')];
+      const pxPorMm = 96 / 25.4;
+      const alto = Math.ceil(Math.max(...paginas.map((p) => p.offsetHeight)) / pxPorMm) + 1;
+      const estilo = document.createElement('style');
+      estilo.textContent = '@page { size: ${ancho}mm ' + alto + 'mm; margin: 0; } .pagina { height: ' + alto + 'mm; }';
+      document.head.appendChild(estilo);
+      const aviso = document.querySelector('[data-tamano]');
+      if (aviso) aviso.textContent = '${ancho} × ' + alto + ' mm';
+    })();
+  `;
+
   function documentoImprimible({ formato, sorteo, boletos, generarQr }) {
     const plantilla = PLANTILLAS[formato.plantilla];
     const qrPorEnlace = new Map();
@@ -258,10 +271,10 @@ const Impresion = (() => {
   <div class="barra">
     <button type="button" onclick="print()">Imprimir</button>
     <span>${formato.nombre} · ${cantidad}</span>
-    <small>${alto ? `Al imprimir elige papel de ${ancho} × ${alto} mm, márgenes: ninguno y escala: 100 %.` : `Al imprimir elige tu ticketera, márgenes: ninguno y escala: 100 %. Cada número sale en su propio corte.`}</small>
+    <small>${alto ? `Al imprimir elige papel de ${ancho} × ${alto} mm, márgenes: ninguno y escala: 100 %.` : `Cada ticket mide <b data-tamano>${ancho} mm</b> y sale en su propia hoja. Al imprimir elige tu ticketera, márgenes: ninguno, escala: 100 % y quita «Encabezados y pies de página».`}</small>
   </div>
   ${paginas}
-  <script>window.addEventListener('load', () => setTimeout(() => print(), 300));</script>
+  <script>${alto ? '' : ajustarAltoAlTicket(ancho)}window.addEventListener('load', () => setTimeout(() => print(), 300));</script>
 </body>
 </html>`;
   }
