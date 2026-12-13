@@ -1226,7 +1226,7 @@ async function vBoleto(tok, nuevo) {
   let h = cabecera(c) + `
   ${nuevo ? `<div class="banner card" style="background:linear-gradient(135deg,#22c55e26,#4f8ef71a);border-color:#22c55e77">🎉 ¡Ya estás participando!<br><span class="sm mu" style="font-weight:500">Guarda tu ticket: es tu comprobante para el sorteo.</span></div>` : ''}
   ${gane.length ? gane.map(g => `<div class="win">${g.k < R.g ? `🏆 ¡GANASTE EL ${g.k + 1}° PREMIO!<b>${fmtN(c, g.n)}</b>${esc((c.premios || [])[g.k] || '')}` : `🎗️ Quedaste como suplente ${g.k - R.g + 1}<b>${fmtN(c, g.n)}</b>`}</div>`).join('') : ''}
-  ${R ? resultadoHTML(c) : ''}
+  ${R ? resultadoHTML(c) + verifHTML(c) : ''}
   <div class="acts">
     <a class="btn wa full" id="bWa" href="${c.wa ? waURL(c.wa, waN) : '#'}" target="_blank">💬 Enviar ${nuevo ? 'mi registro' : ''} por WhatsApp</a>
     <div class="row"><button class="btn sp" id="bDesc">💾 Guardar ticket</button><button class="btn sp" data-c="${esc(linkBoleto(tok))}">🔗 Copiar link</button></div>
@@ -1465,21 +1465,22 @@ async function vPart() {
   PD = await api(`/api/r/${encodeURIComponent(S.r)}/part`);
   const c = PD.cfg; S.cfg = c; mostrarBarra(false);
   const b = PD.board, pag = (b.match(/3/g) || []).length, lib = (b.match(/0/g) || []).length;
+  const personas = PD.personas || new Set(PD.list.filter(p => p.e !== 'R').map(p => p.n + p.c)).size;
   let h = cabecera(c) + `
   <div class="card"><h2>👥 Participantes</h2><p class="mu sm" style="margin-top:-6px">${esc(c.titulo)}</p>
-    <div class="stats3"><div><b class="c-ac">${PD.list.length}</b><span>Registros</span></div><div><b class="c-ok">${pag}</b><span>${c.modo === 'gratis' ? 'Confirmados' : 'Pagados'}</span></div><div><b>${lib}</b><span>Disponibles</span></div></div>
+    ${cifrasHTML(c, personas, pag, lib)}
     ${c.cierre && !c.resultado ? `<p class="sm mu" style="margin-top:10px;text-align:center">📅 Sorteo: ${fechaL(c.cierre)}</p>` : ''}
   </div>
-  ${c.resultado ? resultadoHTML(c) : ''}
+  ${c.resultado ? resultadoHTML(c) + verifHTML(c) : ''}
   <div class="card">
     <input class="in" id="pq" placeholder="🔎 Busca tu nombre o número">
     <div class="chips" style="margin-top:8px">${[['todos', 'Todos'], ['P', '✅ Confirmados'], ['V', '🔎 En revisión'], ['R', '⏳ Reservados']].map(([k, t]) => `<button class="chip ${pf === k ? 'on' : ''}" data-pf="${k}">${t}</button>`).join('')}</div>
     <div id="plist"></div>
   </div>
   <div class="card"><details><summary>▦ Ver talonario completo</summary><div class="legend"><span><i></i>Libre</span><span><i style="background:#2a2410"></i>Reservado/revisión</span><span><i style="background:#173a2c"></i>Confirmado</span></div><div class="ngrid" id="ptal"></div></details></div>
-  ${verifHTML(c)}
+  ${c.resultado ? '' : verifHTML(c)}
   ${!c.resultado && c.estado === 'activa' ? `<a class="btn ac full" href="${linkForm(S.r)}" style="margin-top:6px">🎟️ Quiero participar</a>` : ''}
-  <p class="xs mu" style="text-align:center;margin-top:14px">Nombres y celulares ocultos para proteger los datos (Ley 29733). Se actualiza cada minuto.</p>`;
+  <p class="xs mu" style="text-align:center;margin-top:14px">${c.resultado ? 'Solo se publica el nombre del ganador. Los demás nombres y celulares están ocultos (Ley 29733).' : 'Nombres y celulares ocultos para proteger los datos (Ley 29733).'} Se actualiza cada minuto.</p>`;
   app.innerHTML = h;
   vigilarSorteo(S.r, c);
   renderPList();
@@ -1495,6 +1496,23 @@ function renderPList() {
     const premio = c.resultado && p.g ? c.resultado.picks.map((pk, k) => ({ ...pk, k })).filter(pk => splitN(p.nums).includes(pk.n)) : [];
     return `<div class="pl"${premio.length ? ' style="border-color:#22c55e88;background:#22c55e14"' : ''}><div class="av">${premio.length ? '🏆' : esc(p.n[0] || '?')}</div><div class="i"><b>${esc(p.n)}</b>${premio.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:3px 0">${premio.map(pk => `<span class="pill p-ok">${pk.k < c.resultado.g ? `🏆 Ganador ${fmtN(c, pk.n)}` : `🎗️ Suplente ${fmtN(c, pk.n)}`}</span>`).join('')}</div>` : ''}<span class="xs mu">${esc(p.c)} · ${fecha(p.t)}</span><div class="ns">${splitN(p.nums).map(i => `<span>${fmtN(c, i)}</span>`).join('')}</div></div><span class="pill ${e.p}">${e.i}</span></div>`;
   }).join('') : `<p class="mu sm" style="padding:16px 0;text-align:center">${PD.list.length ? 'Sin resultados' : 'Aún no hay participantes. ¡Sé el primero!'}</p>`;
+}
+const ESCASEZ_PORCENTAJE = 0.2;
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+function cifrasHTML(c, personas, enJuego, libres) {
+  const R = c.resultado;
+  const caja = (valor, texto, clase = '') => `<div><b class="${clase}">${valor}</b><span>${texto}</span></div>`;
+  if (R) {
+    const ganador = R.picks[0];
+    return `<div class="stats3">${caja(personas, personas === 1 ? 'persona participó' : 'personas participaron', 'c-ac')}${caja(enJuego, enJuego === 1 ? 'ticket jugó' : 'tickets jugaron', 'c-ok')}${caja(`🏆 ${fmtN(c, ganador.n)}`, 'número ganador', 'c-warn')}</div>
+      <p class="sm" style="margin-top:10px;text-align:center">${plural(personas, 'persona jugó', 'personas jugaron')} con ${plural(enJuego, 'ticket', 'tickets')}. El ganador fue <b>${esc(ganador.nom)}</b> con el <b>${fmtN(c, ganador.n)}</b>.</p>`;
+  }
+  const total = c.cantidad || (enJuego + libres);
+  const pocos = libres > 0 && libres <= Math.ceil(total * ESCASEZ_PORCENTAJE);
+  const tercera = libres === 0 ? caja('🎉', '¡Agotado!', 'c-ok') : pocos ? caja(`🔥 ${libres}`, '¡quedan solo!', 'c-bad') : caja(libres, 'aún libres');
+  const frase = libres === 0 ? '¡Se vendieron todos los tickets!' : `¡Quedan ${libres} para participar!`;
+  return `<div class="stats3">${caja(personas, personas === 1 ? 'persona participa' : 'personas participan', 'c-ac')}${caja(enJuego, 'tickets en juego', 'c-ok')}${tercera}</div>
+    <p class="sm" style="margin-top:10px;text-align:center">${plural(personas, 'persona ya tiene', 'personas ya tienen')} ${plural(enJuego, 'ticket', 'tickets')}. ${frase}</p>`;
 }
 function resultadoHTML(c) {
   const R = c.resultado;
@@ -1515,7 +1533,7 @@ function verifHTML(c) {
   </div>`;
 }
 async function verificar() {
-  const c = PD.cfg, R = c.resultado, out = $('#verOut'); out.innerHTML = '<span class="spin"></span>';
+  const c = (S.v === 'p' && PD ? PD.cfg : S.cfg), R = c.resultado, out = $('#verOut'); out.innerHTML = '<span class="spin"></span>';
   try {
     const ok1 = (await sha(R.seed)) === c.seedHash;
     const { picks, eh } = await drawPicks(R.seed, R.snap, R.beacon, R.picks.length);

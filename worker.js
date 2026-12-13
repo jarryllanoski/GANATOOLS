@@ -374,7 +374,7 @@ async function pubPart(env, id) {
     const { results } = await env.DB.prepare("SELECT nombre,cel,nums,est,creado FROM part WHERE rifa=? AND est IN ('R','V','P') ORDER BY creado").bind(id).all();
     const premiados = new Set((r.cfg.resultado?.picks || []).map(pk => pk.n));
     const gano = p => p.est === 'P' && splitNums(p.nums).some(n => premiados.has(n));
-    d = { id, cfg: r.cfg, board: r.board, list: results.map(p => ({ n: gano(p) ? nombrePublico(p.nombre) : maskName(p.nombre), c: maskCel(p.cel), nums: p.nums, e: p.est, t: p.creado, ...(gano(p) ? { g: 1 } : {}) })), t: now() };
+    d = { id, cfg: r.cfg, board: r.board, list: results.map(p => ({ n: gano(p) ? nombrePublico(p.nombre) : maskName(p.nombre), c: maskCel(p.cel), nums: p.nums, e: p.est, t: p.creado, ...(gano(p) ? { g: 1 } : {}) })), personas: await contarParticipantes(env, id), t: now() };
     memSet('p:' + id, d, CFG.CACHE_MS * 2);
   }
   return J({ ok: true, ...d }, 200, { 'cache-control': 'public, max-age=15' });
