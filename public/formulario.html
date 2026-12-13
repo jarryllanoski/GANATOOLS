@@ -119,6 +119,26 @@ pre.bank{white-space:pre-wrap;font:inherit;font-size:13px;padding:11px;border-ra
 .sbar .btn{flex:none;padding:12px 18px;font-size:14px;border-radius:10px}
 /* boleto */
 .tk-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px dashed var(--line);font-size:13px}
+.gw{position:relative;overflow:hidden;margin-bottom:12px;padding:18px 16px 16px;border-radius:16px;text-align:center;background:radial-gradient(120% 70% at 50% 0%,#22c55e2e,transparent 65%),linear-gradient(180deg,#0f1a15,var(--card));border:1px solid #22c55e66}
+.gw-cab{font-family:'Syne',sans-serif;font-weight:800;font-size:13px;letter-spacing:2.5px;color:var(--warn)}
+.gw-tu{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#22c55e22;border:1px solid #22c55e88;font-weight:800;color:var(--ok)}
+.gw-tu small{display:block;margin-top:2px;font-weight:600;color:var(--tx)}
+.gw-uno{margin-top:12px}
+.gw-uno+.gw-uno{margin-top:18px;padding-top:16px;border-top:1px dashed var(--line2)}
+.gw-num{position:relative;display:inline-flex;flex-direction:column;align-items:center;padding:8px 26px 10px;border-radius:14px;color:#fff;background:linear-gradient(135deg,#e30613,#a3030d);box-shadow:0 8px 24px #e3061340,inset 0 0 0 2px #ffffff33;overflow:hidden}
+.gw-num small{font-size:10px;font-weight:800;letter-spacing:2px;opacity:.85}
+.gw-num b{font-family:'Syne',sans-serif;font-size:46px;line-height:1}
+.gw-num::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#ffffff55 50%,transparent 65%);transform:translateX(-120%);animation:gwBrillo 3.2s ease-in-out infinite}
+@keyframes gwBrillo{60%,100%{transform:translateX(120%)}}
+.gw-nom{margin-top:10px;font-family:'Syne',sans-serif;font-size:22px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+.gw-premio{margin-top:4px;font-size:13px;font-weight:700;color:var(--ok)}
+.gw-meta{margin-top:12px;font-size:12px;color:var(--mu)}
+.gw-sellos{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+.gw-sellos a,.gw-sellos span{padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;background:var(--bg2);border:1px solid var(--line2);color:var(--tx);text-decoration:none}
+.gw-sup{margin-top:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.gw-sup span{padding:5px 10px;border-radius:999px;font-size:12px;background:var(--bg2);border:1px solid var(--line);color:var(--mu)}
+.gw-no{margin-top:12px;font-size:13px;color:var(--mu)}
+@media (prefers-reduced-motion:reduce){.gw-num::after{animation:none;display:none}}
 .win{padding:14px;border-radius:11px;background:#2ea0431a;border:1px solid #2ea04366;text-align:center;font-weight:700;font-size:15px;color:var(--ok)}
 .win b{font-family:'Syne',sans-serif;font-size:22px;display:block;color:var(--tx)}
 .acts{display:grid;gap:9px;margin:12px 0}
@@ -586,7 +606,7 @@ async function vForm() {
   let h = cabecera(c) + portadaHTML(c, total, libres, cierreVenta) + '<div id="misTickets"></div>';
 
   if (c.resultado) {
-    app.innerHTML = h + resultadoHTML(c) + `<a class="btn ac full" style="margin-bottom:12px" href="${linkPart(S.r)}">👥 Ver participantes y verificación</a>` + proximoSorteoHTML(c) + pie(c);
+    app.innerHTML = h + resultadoHTML(c, { personas: S.participantes }) + `<a class="btn ac full" style="margin-bottom:12px" href="${linkPart(S.r)}">👥 Ver participantes y verificación</a>` + proximoSorteoHTML(c) + pie(c);
     if (mios.length) $('#misTickets').innerHTML = `<a class="mine" href="${linkBoleto(mios[0].tok)}">🎟️ <span class="sp">Tienes ${mios.length} registro${mios.length === 1 ? '' : 's'} en este sorteo: mira si ganaste</span><b>Ver ➜</b></a>`;
     mostrarBarra(false); return;
   }
@@ -629,7 +649,7 @@ function portadaFinalHTML(c) {
   const R = c.resultado, personas = S.participantes || 0;
   const premios = (c.premios || []).map((p, i) => {
     const pk = i < R.g ? R.picks[i] : null;
-    return `<div><span style="font-size:22px">${['🥇', '🥈', '🥉'][i] || '🎁'}</span><span>${esc(p)}${pk ? `<br><small class="c-ok" style="font-weight:700">Ganó ${esc(pk.nom)} con el ${fmtN(c, pk.n)}</small>` : ''}</span></div>`;
+    return `<div><span style="font-size:22px">${['🥇', '🥈', '🥉'][i] || '🎁'}</span><span>${esc(p)}${pk ? `<br><small class="c-ok" style="font-weight:700">✅ Ya tiene ganador</small>` : ''}</span></div>`;
   }).join('');
   return `
   ${c.foto ? `<div class="hero-foto"><img src="${pubImg(c.foto)}" alt="Premio del sorteo"><span class="tag" style="background:#16a34a;color:#fff">🏆 SORTEO REALIZADO</span></div>` : ''}
@@ -1250,8 +1270,7 @@ async function vBoleto(tok, nuevo) {
   }[p.est];
   let h = cabecera(c) + `
   ${nuevo ? `<div class="banner card" style="background:linear-gradient(135deg,#22c55e26,#4f8ef71a);border-color:#22c55e77">🎉 ¡Ya estás participando!<br><span class="sm mu" style="font-weight:500">Guarda tu ticket: es tu comprobante para el sorteo.</span></div>` : ''}
-  ${gane.length ? gane.map(g => `<div class="win">${g.k < R.g ? `🏆 ¡GANASTE EL ${g.k + 1}° PREMIO!<b>${fmtN(c, g.n)}</b>${esc((c.premios || [])[g.k] || '')}` : `🎗️ Quedaste como suplente ${g.k - R.g + 1}<b>${fmtN(c, g.n)}</b>`}</div>`).join('') : ''}
-  ${R ? resultadoHTML(c) + verifHTML(c) : ''}
+  ${R ? resultadoHTML(c, { mios: nums, personas: S.participantes, verif: true }) + verifHTML(c) + (gane.length ? '' : proximoSorteoHTML(c)) : ''}
   <div class="acts">
     <a class="btn wa full" id="bWa" href="${c.wa ? waURL(c.wa, waN) : '#'}" target="_blank">💬 Enviar ${nuevo ? 'mi registro' : ''} por WhatsApp</a>
     <div class="row"><button class="btn sp" id="bDesc">💾 Guardar ticket</button><button class="btn sp" data-c="${esc(linkBoleto(tok))}">🔗 Copiar link</button></div>
@@ -1496,7 +1515,7 @@ async function vPart() {
     ${cifrasHTML(c, personas, pag, lib)}
     ${c.cierre && !c.resultado ? `<p class="sm mu" style="margin-top:10px;text-align:center">📅 Sorteo: ${fechaL(c.cierre)}</p>` : ''}
   </div>
-  ${c.resultado ? resultadoHTML(c) + verifHTML(c) : ''}
+  ${c.resultado ? resultadoHTML(c, { personas, verif: true }) + verifHTML(c) : ''}
   <div class="card">
     <input class="in" id="pq" placeholder="🔎 Busca tu nombre o número">
     <div class="chips" style="margin-top:8px">${[['todos', 'Todos'], ['P', '✅ Confirmados'], ['V', '🔎 En revisión'], ['R', '⏳ Reservados']].map(([k, t]) => `<button class="chip ${pf === k ? 'on' : ''}" data-pf="${k}">${t}</button>`).join('')}</div>
@@ -1530,7 +1549,7 @@ function cifrasHTML(c, personas, enJuego, libres) {
   if (R) {
     const ganador = R.picks[0];
     return `<div class="stats3">${caja(personas, personas === 1 ? 'persona participó' : 'personas participaron', 'c-ac')}${caja(enJuego, enJuego === 1 ? 'ticket jugó' : 'tickets jugaron', 'c-ok')}${caja(`🏆 ${fmtN(c, ganador.n)}`, 'número ganador', 'c-warn')}</div>
-      <p class="sm" style="margin-top:10px;text-align:center">${plural(personas, 'persona jugó', 'personas jugaron')} con ${plural(enJuego, 'ticket', 'tickets')}. El ganador fue <b>${esc(ganador.nom)}</b> con el <b>${fmtN(c, ganador.n)}</b>.</p>`;
+      <p class="sm" style="margin-top:10px;text-align:center">${plural(personas, 'persona jugó', 'personas jugaron')} con ${plural(enJuego, 'ticket', 'tickets')}. ¡Gracias a todos por participar!</p>`;
   }
   const total = c.cantidad || (enJuego + libres);
   const pocos = libres > 0 && libres <= Math.ceil(total * ESCASEZ_PORCENTAJE);
@@ -1539,15 +1558,36 @@ function cifrasHTML(c, personas, enJuego, libres) {
   return `<div class="stats3">${caja(personas, personas === 1 ? 'persona participa' : 'personas participan', 'c-ac')}${caja(enJuego, 'tickets en juego', 'c-ok')}${tercera}</div>
     <p class="sm" style="margin-top:10px;text-align:center">${plural(personas, 'persona ya tiene', 'personas ya tienen')} ${plural(enJuego, 'ticket', 'tickets')}. ${frase}</p>`;
 }
-function resultadoHTML(c) {
+function resultadoHTML(c, { mios = [], personas = 0, verif = false } = {}) {
   const R = c.resultado;
-  return `<div class="card" style="border-color:#2ea04377"><h2>🏆 Resultado del sorteo</h2><p class="sm mu" style="margin-top:-6px">${fechaL(R.t)} · ${R.total} números participaron${R.resets ? ` · <span class="c-warn">sorteo repetido ${R.resets} vez(ces)</span>` : ''}</p>
-    ${R.picks.map((pk, k) => `<div class="res ${k >= R.g ? 'sup' : ''}"><div class="n">${fmtN(c, pk.n)}</div><div class="sp"><b>${k < R.g ? `🏆 ${k + 1}° ${esc((c.premios || [])[k] || 'premio')}` : `🎗️ Suplente ${k - R.g + 1}`}</b><br><span style="font-weight:800">${esc(pk.nom)}</span></div></div>`).join('')}
+  const ganadores = R.picks.slice(0, R.g).map((pk, k) => ({ ...pk, k }));
+  const suplentes = R.picks.slice(R.g).map((pk, k) => ({ ...pk, k }));
+  const mio = R.picks.map((pk, k) => ({ ...pk, k })).filter(pk => mios.includes(pk.n));
+  const tuyo = mio.find(pk => pk.k < R.g), tuSuplente = mio.find(pk => pk.k >= R.g);
+  const premioDe = k => (c.premios || [])[k] || (R.g > 1 ? `${k + 1}° premio` : 'Premio principal');
+  const quien = personas ? ` de ${personas} ${personas === 1 ? 'persona' : 'personas'}` : '';
+  return `<div class="gw">
+    ${tuyo ? `<p class="gw-tu">🎉 ¡ERES TÚ! Ganaste con tu número ${fmtN(c, tuyo.n)}<small>Te escribiremos por WhatsApp para coordinar la entrega de tu premio.</small></p>`
+      : tuSuplente ? `<p class="gw-tu">🎗️ Quedaste como suplente ${tuSuplente.k - R.g + 1} con el ${fmtN(c, tuSuplente.n)}<small>Si el ganador no reclama su premio, te toca a ti. Te avisaremos.</small></p>` : ''}
+    <p class="gw-cab">🏆 ${ganadores.length > 1 ? '¡TENEMOS GANADORES!' : '¡TENEMOS GANADOR!'}</p>
+    ${ganadores.map(pk => `<div class="gw-uno">
+      <div class="gw-num"><small>NÚMERO</small><b>${fmtN(c, pk.n)}</b></div>
+      <p class="gw-nom">${esc(pk.nom)}</p>
+      <p class="gw-premio">${ganadores.length > 1 ? ['🥇', '🥈', '🥉'][pk.k] || '🎁' : '🎁'} ${esc(premioDe(pk.k))}</p>
+    </div>`).join('')}
+    ${suplentes.length ? `<div class="gw-sup">${suplentes.map(pk => `<span>🎗️ Suplente ${pk.k + 1}: ${fmtN(c, pk.n)} · ${esc(pk.nom)}</span>`).join('')}</div>` : ''}
+    <p class="gw-meta">Elegido al azar entre <b>${R.total} tickets</b>${quien} · ${fechaL(R.t)}</p>
+    <div class="gw-sellos">
+      <a href="${verif ? '#verif' : linkPart(S.r)}">🔐 Sorteo verificable</a>
+      ${R.round ? `<a href="https://drand.cloudflare.com/public/${R.round}" target="_blank" rel="noopener">🎲 Azar público drand #${R.round}</a>` : ''}
+      ${R.resets ? `<span class="c-warn">Sorteo repetido ${R.resets} ${R.resets === 1 ? 'vez' : 'veces'}</span>` : ''}
+    </div>
+    ${mios.length && !mio.length ? `<p class="gw-no">Esta vez no salió tu número. ¡Gracias por participar! 🙌</p>` : ''}
   </div>`;
 }
 function verifHTML(c) {
   const R = c.resultado;
-  return `<div class="card"><h2>🔐 Verificación</h2>
+  return `<div class="card" id="verif"><h2>🔐 Verificación</h2>
     <p class="sm mu">Antes de vender el primer número publicamos el <b>compromiso</b> (huella SHA-256) de una semilla secreta. Al sortear se revela la semilla y se combina con la lista de números pagados y un número aleatorio público de <a href="https://drand.love" target="_blank">drand</a>. Nadie puede cambiar el resultado sin que se note.</p>
     <p class="xs" style="margin-top:10px">Compromiso publicado</p><div class="mono">${esc(c.seedHash || '—')}</div>
     ${R ? `<p class="xs">Semilla revelada</p><div class="mono">${esc(R.seed)}</div>
