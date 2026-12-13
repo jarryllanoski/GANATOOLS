@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script src="impresion.js" defer></script>
+<script src="ruleta.js" defer></script>
 <style>
 /* Paleta y medidas de Total-Tools (panel.css) */
 :root{--bg:#0d1117;--bg2:#161b22;--bg3:#1c2333;--card:#1c2333;--card2:#1c2333;--line:#30363d;--tx:#e6edf3;--mu:#8b949e;--ac:#388bfd;--ac2:#1a5fbf;--ok:#2ea043;--wa:#2ea043;--warn:#d29922;--bad:#f78166;--org:#db6d28;--pur:#a371f7;--r:11px}
@@ -193,7 +194,7 @@ canvas.tal{width:100%;border-radius:10px;border:1px solid var(--line);margin-top
 .live .lw{font-size:clamp(20px,4.5vw,34px);font-weight:700;min-height:1.4em}
 .live .lf{position:absolute;bottom:20px;left:0;right:0;font-size:11px;color:var(--mu);padding:0 16px;word-break:break-all}
 @keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
-.conf{position:fixed;top:-12px;width:10px;height:14px;border-radius:2px;z-index:550;animation:fall linear forwards;pointer-events:none}
+.conf{position:fixed;top:-12px;width:10px;height:14px;border-radius:2px;z-index:950;animation:fall linear forwards;pointer-events:none}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 .list-res{display:grid;gap:8px;margin:12px 0}
 .res{display:flex;align-items:center;gap:10px;padding:11px;border-radius:10px;background:var(--bg3);border:1px solid var(--line)}
@@ -1363,29 +1364,11 @@ function abrirSorteo() {
   };
 }
 async function enVivo(res, fs) {
-  const c = cfg(), ov = $('#live'), pool = [];
-  for (let i = 0; i < res.snap.length; i++) if (res.snap[i] === '1') pool.push(i);
-  ov.hidden = false;
-  if (fs) try { await ov.requestFullscreen?.(); } catch (e) {}
-  for (let k = 0; k < res.picks.length; k++) {
-    const pk = res.picks[k], sup = k >= res.g;
-    const lbl = sup ? `Suplente ${k - res.g + 1}` : `${k + 1}° premio`;
-    const prem = sup ? '' : ((c.premios || [])[k] || '');
-    ov.innerHTML = `<div class="lt">${esc(c.titulo)}</div><div class="lp">${sup ? '🎗️' : '🏆'} ${esc(lbl)}${prem ? ' · ' + esc(prem) : ''}</div>
-      <div class="ln" id="lvN">${fmtN(c, pool[0] || 0)}</div><div class="lw" id="lvW"></div>
-      <button class="btn ac" id="lvB" style="margin-top:22px;visibility:hidden">${k < res.picks.length - 1 ? 'Siguiente ➜' : 'Ver resultado ✔'}</button>
-      <div class="lf">🔐 Sorteo verificable · ${pool.length} números pagados · drand #${res.round || '—'}</div>`;
-    await sleep(500);
-    const el = $('#lvN'); let d = 45; const t0 = performance.now();
-    while (performance.now() - t0 < 3200) { el.textContent = fmtN(c, pool[Math.floor(Math.random() * pool.length)]); await sleep(d); d = Math.min(d * 1.07, 260); }
-    el.textContent = fmtN(c, pk.n); el.classList.add('win');
-    $('#lvW').textContent = '🎉 ' + pk.nom;
-    if (!sup) confeti();
-    const b = $('#lvB'); b.style.visibility = 'visible';
-    await new Promise(r => b.onclick = r);
-  }
-  ov.hidden = true; ov.innerHTML = '';
-  if (document.fullscreenElement) try { await document.exitFullscreen(); } catch (e) {}
+  const c = cfg();
+  if (typeof Ruleta === 'undefined') return;
+  const desfase = res.inicio ? (res.t || Date.now()) - Date.now() : 0;
+  const resultado = res.inicio ? res : { ...res, inicio: Date.now() + 1500 };
+  await Ruleta.reproducir({ resultado, formatear: n => fmtN(c, n), titulo: c.titulo, premios: c.premios || [], reloj: () => Date.now() + desfase, celebrar: () => confeti(), pantallaCompleta: fs });
 }
 function confeti() {
   const cols = ['#2ea043', '#388bfd', '#d29922', '#a371f7', '#f78166', '#fff'];

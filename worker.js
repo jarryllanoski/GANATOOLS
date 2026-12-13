@@ -15,6 +15,8 @@
 
 const CFG = {
   CACHE_MS: 12000,   // caché en memoria de lecturas públicas (ahorra lecturas D1)
+  VIVO_CACHE_MS: 3000,     // caché corta del estado en vivo (la consultan todos los que miran)
+  GIRO_ESPERA_MS: 12000,   // la ruleta empieza 12 s después de sortear: da tiempo a que todos se enteren
   IP_MAX: 6,         // registros máximos por IP...
   IP_WIN: 10 * 60e3, // ...dentro de esta ventana
   MAX_IMG: 1.5e6,    // peso máx. de comprobante (bytes)
@@ -133,6 +135,7 @@ async function route(req, env) {
   if (a === 'admin') { await auth(req, env); return admin(req, env, seg.slice(2)); }
   if (a === 'r' && b && !c && m === 'GET') return pubRifa(env, b);
   if (a === 'r' && b && c === 'part' && m === 'GET') return pubPart(env, b);
+  if (a === 'r' && b && c === 'vivo' && m === 'GET') return pubVivo(env, b);
   if (a === 'r' && b && c === 'entrar' && m === 'POST') return entrar(req, env, b);
   if (a === 'dni' && b && !c && m === 'GET') return consultaDni(req, env, b);
   if (a === 't' && b && !c && m === 'GET') return boleto(env, b);
@@ -192,7 +195,7 @@ function unb64(s) { const bin = atob(s); const u = new Uint8Array(bin.length); f
 const MEM = new Map();
 const memGet = k => { const v = MEM.get(k); return v && v.t > now() ? v.d : null; };
 const memSet = (k, d, ms) => { if (MEM.size > 200) MEM.clear(); MEM.set(k, { d, t: now() + ms }); };
-const memDel = id => { MEM.delete('r:' + id); MEM.delete('p:' + id); };
+const memDel = id => { MEM.delete('r:' + id); MEM.delete('p:' + id); MEM.delete('v:' + id); };
 
 // Bloqueo del PIN: tras PIN_MAX fallos seguidos desde la misma IP, esa IP queda
 // bloqueada PIN_BLOQUEO (aunque luego ponga el PIN correcto). Un acierto reinicia el contador.
@@ -333,6 +336,19 @@ async function pubRifa(env, id) {
     memSet('r:' + id, d, CFG.CACHE_MS);
   }
   return J({ ok: true, ...d }, 200, { 'cache-control': 'public, max-age=8' });
+}
+
+// Estado mínimo para la ruleta en vivo. "t" es la hora del servidor para que todas las
+// pantallas giren sincronizadas; va fuera de la caché para que siempre sea exacta.
+async function pubVivo(env, id) {
+  let d = memGet('v:' + id);
+  if (!d) {
+    const r = await loadRifa(env, id);
+    const c = r.cfg;
+    d = { id, cfg: { titulo: c.titulo, negocio: c.negocio, cantidad: c.cantidad, base: c.base, premios: c.premios, estado: c.estado, cierre: c.cierre, resultado: c.resultado || null }, board: r.board };
+    memSet('v:' + id, d, CFG.VIVO_CACHE_MS);
+  }
+  return J({ ok: true, ...d, t: now() }, 200, { 'cache-control': 'no-store' });
 }
 
 async function pubPart(env, id) {
@@ -1030,7 +1046,7 @@ async function sortear(env, id, { g = 1, s = 0, force = false }) {
     const owner = new Map();
     for (const p of results) for (const n of splitNums(p.nums)) owner.set(n, p);
     const res = {
-      t: now(), seed: r.priv.seed, eh, round: bea.round, beacon: bea.r, snap, g, s, total,
+      t: now(), inicio: now() + CFG.GIRO_ESPERA_MS, seed: r.priv.seed, eh, round: bea.round, beacon: bea.r, snap, g, s, total,
       picks: picks.map(n => ({ n, nom: maskName(owner.get(n)?.nombre) })),
       resets: prev ? (prev.resets || 0) + 1 : 0,
     };

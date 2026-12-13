@@ -351,6 +351,7 @@ body.en-vivo .wrap{max-width:1200px;padding-bottom:30px}
 <div class="sbar" id="sbar" hidden><div class="in2"><div class="sp"><b id="sbN">Elige tus tickets</b><span class="sbar-t" id="sbT"></span></div><button class="btn ac" id="sbGo">Elegir</button></div></div>
 <div class="toast" id="toast"></div>
 
+<script src="ruleta.js"></script>
 <script>
 /* =====================================================================
    CONFIG — edita aquí
@@ -1251,6 +1252,7 @@ async function vBoleto(tok, nuevo) {
   const otros = ticketsDe(S.r, identidadDelTicket(S.r, tok)).filter(x => x.tok !== tok);
   if (otros.length) h += `<div class="card"><h2>🎟️ Mis otros registros</h2>${otros.map((x, i) => `<a class="btn full sm" style="margin-top:6px" href="${linkBoleto(x.tok)}">Registro ${otros.length - i}</a>`).join('')}</div>`;
   app.innerHTML = h;
+  vigilarSorteo(S.r, c);
   if ($('#rv')) cuenta($('#rv'), p.vence, () => setTimeout(() => location.reload(), 1500));
   if (!c.wa) $('#bWa').onclick = ev => { ev.preventDefault(); toast('El organizador no configuró su WhatsApp', 'bad'); };
   $('#bDesc').onclick = () => guardarTicketComoImagen(c, p, nums);
@@ -1347,11 +1349,65 @@ function wrap(x, t, cx, y, mw, lh, maxL) {
 }
 
 /* =====================================================================
-   VISTA: PANTALLA EN VIVO (para proyectar o transmitir el sorteo)
-   Se actualiza sola. Cuando el organizador sortea desde el panel, revela
-   a los ganadores con la animación de tragamonedas.
+   RULETA EN VIVO: el servidor guarda la hora de inicio del giro (12 s después
+   de sortear). Cada pantalla consulta /vivo y gira según el reloj del
+   servidor, así todos ven la ruleta en la misma posición al mismo tiempo.
    ===================================================================== */
-const VIVO_ACTUALIZAR_MS = 4000, VIVO_GIRO_MS = 3200, VIVO_PAUSA_MS = 1600;
+const VIGILAR_CERCA_MS = 4000, VIGILAR_LEJOS_MS = 15000, SORTEO_CERCA_MIN = 30;
+const VIG = { rifa: '', h: 0, desfase: 0, girando: false, c: null, board: '', siempreCerca: false, sinTarjeta: false, alVivo: null, alTerminar: null };
+const relojServidor = () => Date.now() + VIG.desfase;
+const sorteoCerca = c => VIG.siempreCerca || c.estado === 'cerrada' || (!!c.cierre && Date.now() > c.cierre - SORTEO_CERCA_MIN * 6e4);
+function tarjetaPronto() {
+  const c = VIG.c;
+  if (!c || c.resultado || VIG.sinTarjeta || !sorteoCerca(c) || $('#rlPronto')) return;
+  const t = document.createElement('div');
+  t.id = 'rlPronto'; t.className = 'card rl-quieta';
+  t.innerHTML = '<div><b>🎡 El sorteo empieza pronto</b><p class="sm mu" style="margin-top:4px">Quédate en esta página: la ruleta girará aquí en vivo, al mismo tiempo para todos.</p></div>';
+  app.insertBefore(t, app.children[1] || null);
+  const pagados = [];
+  for (let i = 0; i < VIG.board.length; i++) if (VIG.board[i] === '3') pagados.push(fmtN(c, i));
+  Ruleta.quieta(t, pagados, 88);
+}
+function programarVigilancia() {
+  clearTimeout(VIG.h);
+  VIG.h = setTimeout(consultarVivo, sorteoCerca(VIG.c || {}) ? VIGILAR_CERCA_MS : VIGILAR_LEJOS_MS);
+}
+async function consultarVivo() {
+  if (!VIG.rifa || VIG.girando) return;
+  if (document.visibilityState !== 'visible') return programarVigilancia();
+  try {
+    const enviado = Date.now();
+    const d = await api('/api/r/' + encodeURIComponent(VIG.rifa) + '/vivo');
+    VIG.desfase = d.t - (enviado + Date.now()) / 2;
+    VIG.c = d.cfg; VIG.board = d.board || '';
+    if (VIG.alVivo) VIG.alVivo(d);
+    if (d.cfg.resultado) { clearTimeout(VIG.h); VIG.h = 0; return girarSorteo(d.cfg); }
+    tarjetaPronto();
+  } catch (e) {}
+  programarVigilancia();
+}
+async function girarSorteo(c) {
+  const R = c.resultado;
+  if (!R || !R.inicio || relojServidor() >= Ruleta.finDelSorteo(R)) return;
+  VIG.girando = true;
+  const t = $('#rlPronto'); if (t) t.parentNode.removeChild(t);
+  await Ruleta.reproducir({ resultado: R, formatear: n => fmtN(c, n), titulo: c.titulo, premios: c.premios || [], reloj: relojServidor, sonar: sonido, celebrar: confeti });
+  VIG.girando = false;
+  (VIG.alTerminar || (() => location.reload()))();
+}
+function vigilarSorteo(rifa, c) {
+  if (typeof Ruleta === 'undefined' || !rifa || VIG.girando) return;
+  const nuevo = VIG.rifa !== rifa;
+  VIG.rifa = rifa;
+  if (nuevo || !VIG.c) { VIG.c = c; return consultarVivo(); }
+  tarjetaPronto();
+}
+
+/* =====================================================================
+   VISTA: PANTALLA EN VIVO (para proyectar o transmitir el sorteo)
+   Se actualiza sola. Cuando el organizador sortea desde el panel, la ruleta
+   gira aquí al mismo tiempo que en el panel, el boleto y los participantes.
+   ===================================================================== */
 async function vVivo() {
   const datos = await api('/api/r/' + encodeURIComponent(S.r));
   const c = S.cfg = datos.cfg;
@@ -1373,17 +1429,9 @@ async function vVivo() {
   $('#vvCompleta').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}));
   dibujarQrVivo(linkForm(S.r));
   actualizarVivo(datos);
-  if (c.resultado) return mostrarGanadores(c);
-  const repetir = setInterval(async () => {
-    let nuevos;
-    try { nuevos = await api('/api/r/' + encodeURIComponent(S.r)); } catch (e) { return; }
-    actualizarVivo(nuevos);
-    if (!nuevos.cfg.resultado) return;
-    clearInterval(repetir);
-    S.cfg = nuevos.cfg;
-    await revelarGanadores(nuevos.cfg);
-    mostrarGanadores(nuevos.cfg);
-  }, VIVO_ACTUALIZAR_MS);
+  VIG.siempreCerca = true; VIG.sinTarjeta = true; VIG.alVivo = actualizarVivo; VIG.alTerminar = () => vVivo().catch(() => {});
+  if (c.resultado) mostrarGanadores(c);
+  vigilarSorteo(S.r, c);
 }
 function actualizarVivo({ cfg, board }) {
   $('#vvJuego').textContent = (board.match(/3/g) || []).length;
@@ -1403,32 +1451,9 @@ function dibujarQrVivo(enlace) {
   script.onload = dibujar;
   document.head.appendChild(script);
 }
-const esperar = ms => new Promise(listo => setTimeout(listo, ms));
-async function revelarGanadores(c) {
-  const R = c.resultado, capa = document.createElement('div');
-  capa.className = 'revela vv-revela';
-  document.body.appendChild(capa);
-  for (let k = 0; k < R.picks.length; k++) {
-    const pick = R.picks[k], esGanador = k < R.g, numero = fmtN(c, pick.n);
-    capa.innerHTML = `<div class="rv-caja"><p class="vv-puesto">${esGanador ? `🏆 ${k + 1}° ${esc((c.premios || [])[k] || 'premio')}` : `🎗️ Suplente ${k - R.g + 1}`}</p>
-      <div class="rv-nums"><div class="rv-num vv-num">${'<span>0</span>'.repeat(numero.length)}</div></div><p class="vv-nombre" id="vvNombre">&nbsp;</p></div>`;
-    const digitos = $$('.rv-num span', capa);
-    const giro = setInterval(() => digitos.forEach(d => { d.textContent = Math.floor(Math.random() * 10); }), 55);
-    await esperar(VIVO_GIRO_MS);
-    clearInterval(giro);
-    [...numero].forEach((d, i) => { digitos[i].textContent = d; });
-    $('.rv-num', capa).classList.add('ok');
-    capa.classList.add('fin');
-    $('#vvNombre', capa).textContent = pick.nom;
-    if (esGanador) confeti(capa);
-    await esperar(VIVO_PAUSA_MS + (esGanador ? 1800 : 0));
-    capa.classList.remove('fin');
-  }
-  capa.parentNode.removeChild(capa);
-}
 function mostrarGanadores(c) {
   $('#vvGanadores').innerHTML = resultadoHTML(c) + '<button class="btn full" id="vvRepetir" style="margin-top:10px">🔁 Repetir animación</button>';
-  $('#vvRepetir').onclick = () => revelarGanadores(c);
+  $('#vvRepetir').onclick = () => Ruleta.reproducir({ resultado: { ...c.resultado, inicio: Date.now() + 1500 }, formatear: n => fmtN(c, n), titulo: c.titulo, premios: c.premios || [], sonar: sonido, celebrar: confeti, textoFinal: 'Cerrar' });
 }
 
 /* =====================================================================
@@ -1455,6 +1480,7 @@ async function vPart() {
   ${!c.resultado && c.estado === 'activa' ? `<a class="btn ac full" href="${linkForm(S.r)}" style="margin-top:6px">🎟️ Quiero participar</a>` : ''}
   <p class="xs mu" style="text-align:center;margin-top:14px">Nombres y celulares ocultos para proteger los datos (Ley 29733). Se actualiza cada minuto.</p>`;
   app.innerHTML = h;
+  vigilarSorteo(S.r, c);
   renderPList();
   $('details').addEventListener('toggle', function () { if (this.open && !$('#ptal').innerHTML) { let t = ''; for (let i = 0; i < b.length; i++) t += `<div class="nb ${b[i] === '0' ? '' : 't'}" style="${b[i] === '3' ? 'background:#173a2c;border-color:#2ea04366;color:#56d364;text-decoration:none' : b[i] !== '0' ? 'background:#2a2410;border-color:#4a3d16;color:#c9a94e;text-decoration:none' : ''}">${fmtN(c, i)}</div>`; $('#ptal').innerHTML = t; } });
   $('#pq').oninput = e => { pq = e.target.value.trim().toLowerCase(); renderPList(); };
