@@ -138,6 +138,9 @@ pre.bank{white-space:pre-wrap;font:inherit;font-size:13px;padding:11px;border-ra
 .gw-sup{margin-top:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .gw-sup span{padding:5px 10px;border-radius:999px;font-size:12px;background:var(--bg2);border:1px solid var(--line);color:var(--mu)}
 .gw-no{margin-top:12px;font-size:13px;color:var(--mu)}
+.gw-datos{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:8px}
+.gw-datos span{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:var(--bg2);border:1px solid var(--line2)}
+.gw-causa{margin-top:14px;padding:12px;border-radius:12px;background:#eab3081a;border:1px solid #eab30855;font-size:13px;line-height:1.45;color:var(--tx)}
 @media (prefers-reduced-motion:reduce){.gw-num::after{animation:none;display:none}}
 .win{padding:14px;border-radius:11px;background:#2ea0431a;border:1px solid #2ea04366;text-align:center;font-weight:700;font-size:15px;color:var(--ok)}
 .win b{font-family:'Syne',sans-serif;font-size:22px;display:block;color:var(--tx)}
@@ -1574,6 +1577,7 @@ function resultadoHTML(c, { mios = [], personas = 0, verif = false } = {}) {
       <div class="gw-num"><small>NÚMERO</small><b>${fmtN(c, pk.n)}</b></div>
       <p class="gw-nom">${esc(pk.nom)}</p>
       <p class="gw-premio">${ganadores.length > 1 ? ['🥇', '🥈', '🥉'][pk.k] || '🎁' : '🎁'} ${esc(premioDe(pk.k))}</p>
+      ${pk.tk || pk.lugar ? `<div class="gw-datos">${pk.tk ? `<span>${pk.tk === 1 ? '🍀 ¡Ganó con un solo ticket!' : `🎟️ Participó con ${pk.tk} tickets`}</span>` : ''}${pk.lugar ? `<span>📍 ${esc(pk.lugar)}</span>` : ''}</div>` : ''}
     </div>`).join('')}
     ${suplentes.length ? `<div class="gw-sup">${suplentes.map(pk => `<span>🎗️ Suplente ${pk.k + 1}: ${fmtN(c, pk.n)} · ${esc(pk.nom)}</span>`).join('')}</div>` : ''}
     <p class="gw-meta">Elegido al azar entre <b>${R.total} tickets</b>${quien} · ${fechaL(R.t)}</p>
@@ -1583,6 +1587,7 @@ function resultadoHTML(c, { mios = [], personas = 0, verif = false } = {}) {
       ${R.resets ? `<span class="c-warn">Sorteo repetido ${R.resets} ${R.resets === 1 ? 'vez' : 'veces'}</span>` : ''}
     </div>
     ${mios.length && !mio.length ? `<p class="gw-no">Esta vez no salió tu número. ¡Gracias por participar! 🙌</p>` : ''}
+    ${c.causa ? `<p class="gw-causa">💛 ${mios.length && !mio.length ? 'Si no ganaste, no te preocupes: ' : ''}${esc(c.causa)}</p>` : ''}
   </div>`;
 }
 function verifHTML(c) {

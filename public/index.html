@@ -1581,6 +1581,11 @@ function renderConfig() {
     <p class="hint">El ranking de quién trae más amigos está en la pestaña Compartir.</p>
   </div>
 
+  <div class="card"><h3>💛 Causa solidaria</h3>
+    ${TA('causa', 'Mensaje solidario (opcional)', 'Ej: Todo lo recaudado irá a una chocolatada navideña para los niños de un pueblo alejado. ¡Gracias por ayudar!')}
+    <p class="hint">Se muestra en la tarjeta del ganador. A quien no ganó le aparece: «Si no ganaste, no te preocupes: …».</p>
+  </div>
+
   <div class="card"><h3>📅 Fechas y reservas</h3>
     ${F('cierre', 'Fecha y hora del sorteo', 'data-t="date"', 'datetime-local')}
     <div class="grid2">${F('bloqueoH', 'Cerrar venta (horas antes)', 'min="0" inputmode="numeric" data-t="num"', 'number')}${F('reservaMin', 'Reserva sin pago (minutos)', 'min="5" inputmode="numeric" data-t="num"', 'number')}</div>

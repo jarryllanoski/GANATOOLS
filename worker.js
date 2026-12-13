@@ -276,7 +276,40 @@ async function loadRifa(env, id, noExp) {
   const r = { id: row.id, cfg: JSON.parse(row.cfg), board: row.board, priv: JSON.parse(row.priv || '{}'), ver: row.ver, act: row.act };
   if (r.cfg._eliminado) err('Sorteo no encontrado', 404);
   if (r.cfg.resultado && !r.cfg.resultado.pub) await publicarGanadores(env, r);
+  if (r.cfg.resultado) await detallarGanadores(env, r);
   return noExp ? r : expire(env, r);
+}
+
+// Datos públicos del ganador que se calculan al leer (pueden cambiar si elige el envío después):
+// cuántos tickets tenía en total y de dónde es (solo ciudad o distrito, nunca la dirección).
+const tituloLugar = s => String(s || '').trim().toLowerCase().split(/\s+/).filter(Boolean).map(cap).join(' ');
+function lugarPublico(json) {
+  const a = limpiarAgencia(json); if (!a) return '';
+  const o = JSON.parse(a);
+  const zona = [o.dep, o.prov].map(tituloLugar).filter(Boolean).filter((x, i, l) => l.indexOf(x) === i).join(', ');
+  if (o.tipo === 'retiro') return 'Recoge en tienda';
+  if (o.tipo === 'domicilio') return o.dist ? `${tituloLugar(o.dist)} · delivery` : '';
+  if (o.tipo === 'encomienda') return o.ciudad ? `${tituloLugar(o.ciudad)} · encomienda` : '';
+  const curso = tituloLugar(o.courier);
+  return zona ? `${zona} · ${curso}` : o.ciudad ? `${tituloLugar(o.ciudad)} · ${curso}` : `Envío por ${curso}`;
+}
+async function detallarGanadores(env, r) {
+  const R = r.cfg.resultado;
+  const { results } = await env.DB.prepare("SELECT cel,nums,agencia FROM part WHERE rifa=? AND est='P'").bind(r.id).all();
+  const porNumero = new Map(), ticketsPorCel = new Map();
+  for (const p of results) {
+    const nums = splitNums(p.nums);
+    ticketsPorCel.set(p.cel, (ticketsPorCel.get(p.cel) || 0) + nums.length);
+    for (const n of nums) porNumero.set(n, p);
+  }
+  const conAgencia = new Map();
+  for (const p of results) if (p.agencia && !conAgencia.has(p.cel)) conAgencia.set(p.cel, p.agencia);
+  r.cfg = { ...r.cfg, resultado: { ...R, picks: R.picks.map(pk => {
+    const p = porNumero.get(pk.n);
+    if (!p) return pk;
+    const lugar = lugarPublico(p.agencia || conAgencia.get(p.cel));
+    return { ...pk, tk: ticketsPorCel.get(p.cel) || 0, ...(lugar ? { lugar } : {}) };
+  }) } };
 }
 
 // Sorteos hechos antes de publicar ganadores guardaban el nombre oculto: se completa una sola vez.
@@ -717,7 +750,7 @@ function sanitize(c) {
   num('bloqueoH', 0, 720); num('reservaMin', 5, 10080); num('precio', 0, 1e6, false); num('cierre', 0, 4e12);
   bool('elegir'); bool('aprobar'); bool('compObl'); bool('opObl'); bool('pedirDni'); bool('pedirAgencia');
   for (const e of ENVIOS) bool(e.k);
-  str('tiendaDir', 200); str('premioReferido', 200); num('refRegalo', 0, 50);
+  str('tiendaDir', 200); str('premioReferido', 200); str('causa', 300); num('refRegalo', 0, 50);
   if ('promos' in c) o.promos = (Array.isArray(c.promos) ? c.promos : []).map(p => ({ n: Math.round(+p.n || 0), p: Math.max(0, Math.round((+p.p || 0) * 100) / 100) })).filter(p => p.n > 1).slice(0, 10);
   return o;
 }
