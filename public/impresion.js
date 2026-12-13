@@ -18,7 +18,7 @@ const Impresion = (() => {
       papel: { ancho: 80, alto: 0, margen: 4 },
       plantilla: 'rollo',
       ticketsPorPagina: 1,
-      conQr: true,
+      conQr: false,
     },
     {
       id: 'termica58',
@@ -27,7 +27,7 @@ const Impresion = (() => {
       papel: { ancho: 58, alto: 0, margen: 5 },
       plantilla: 'rollo',
       ticketsPorPagina: 1,
-      conQr: true,
+      conQr: false,
     },
     {
       id: 'sticker100x50',
@@ -270,11 +270,25 @@ const Impresion = (() => {
 <body>
   <div class="barra">
     <button type="button" onclick="print()">Imprimir</button>
+    ${formato.plantilla === 'rollo' && boletos.length > 1 ? '<button type="button" onclick="imprimirUnoPorUno()">Imprimir de uno en uno</button>' : ''}
     <span>${formato.nombre} · ${cantidad}</span>
-    <small>${alto ? `Al imprimir elige papel de ${ancho} × ${alto} mm, márgenes: ninguno y escala: 100 %.` : `Cada ticket mide <b data-tamano>${ancho} mm</b> y sale en su propia hoja. Al imprimir elige tu ticketera, márgenes: ninguno, escala: 100 % y quita «Encabezados y pies de página».`}</small>
+    <small>${alto ? `Al imprimir elige papel de ${ancho} × ${alto} mm, márgenes: ninguno y escala: 100 %.` : `Cada ticket mide <b data-tamano>${ancho} mm</b>. «Imprimir de uno en uno» manda cada número por separado para que la ticketera corte en cada uno: dale Imprimir en cada ventana. Márgenes: ninguno, escala: 100 % y sin «Encabezados y pies de página».`}</small>
   </div>
   ${paginas}
-  <script>${alto ? '' : ajustarAltoAlTicket(ancho)}window.addEventListener('load', () => setTimeout(() => print(), 300));</script>
+  <script>${alto ? '' : ajustarAltoAlTicket(ancho)}
+    function imprimirUnoPorUno() {
+      const paginas = [...document.querySelectorAll('.pagina')];
+      const estilo = document.createElement('style');
+      estilo.textContent = '@media print { .pagina.fuera { display: none; } }';
+      document.head.appendChild(estilo);
+      for (const actual of paginas) {
+        paginas.forEach((p) => p.classList.toggle('fuera', p !== actual));
+        print();
+      }
+      paginas.forEach((p) => p.classList.remove('fuera'));
+    }
+    ${formato.plantilla === 'rollo' && boletos.length > 1 ? '' : "window.addEventListener('load', () => setTimeout(() => print(), 300));"}
+  </script>
 </body>
 </html>`;
   }
@@ -299,5 +313,103 @@ const Impresion = (() => {
     return boletos.length;
   }
 
-  return { FORMATOS, imprimir, boletosPorNumero, documentoImprimible, formatoPorId };
+  const ticketera = (() => {
+    const ESC = 0x1b;
+    const GS = 0x1d;
+    const INICIAR = [ESC, 0x40, ESC, 0x74, 0x00];
+    const CENTRAR = [ESC, 0x61, 0x01];
+    const NEGRITA = (activa) => [ESC, 0x45, activa ? 1 : 0];
+    const TAMANO = (veces) => [GS, 0x21, ((veces - 1) << 4) | (veces - 1)];
+    const AVANZAR_Y_CORTAR = [GS, 0x56, 0x42, 0x00];
+    const CP437 = { 'á': 0xa0, 'é': 0x82, 'í': 0xa1, 'ó': 0xa2, 'ú': 0xa3, 'ñ': 0xa4, 'Ñ': 0xa5, 'ü': 0x81, 'Ü': 0x9a, 'É': 0x90, '°': 0xf8, '¿': 0xa8, '¡': 0xad };
+    const SIN_TILDE = { 'Á': 'A', 'Í': 'I', 'Ó': 'O', 'Ú': 'U', 'À': 'A', 'È': 'E', 'Ì': 'I', 'Ò': 'O', 'Ù': 'U', 'à': 'a', 'è': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u' };
+    const COLUMNAS = { 80: 48, 58: 32 };
+    const PAUSA_ENTRE_TICKETS_MS = 350;
+
+    const disponible = () => typeof navigator !== 'undefined' && 'serial' in navigator;
+
+    const aBytes = (texto) => {
+      const bytes = [];
+      for (const caracter of String(texto ?? '').normalize('NFC').replace(/[\u00a0\u202f]/g, ' ')) {
+        const simple = SIN_TILDE[caracter] || caracter;
+        if (CP437[simple]) bytes.push(CP437[simple]);
+        else if (simple.charCodeAt(0) < 0x80) bytes.push(simple.charCodeAt(0));
+        else bytes.push(0x3f);
+      }
+      return bytes;
+    };
+
+    const partirEnLineas = (texto, columnas) => {
+      const lineas = [];
+      let actual = '';
+      for (const palabra of String(texto ?? '').split(/\s+/).filter(Boolean)) {
+        const candidata = actual ? `${actual} ${palabra}` : palabra;
+        if (candidata.length <= columnas) actual = candidata;
+        else {
+          if (actual) lineas.push(actual);
+          actual = palabra.slice(0, columnas);
+        }
+      }
+      if (actual) lineas.push(actual);
+      return lineas;
+    };
+
+    function bytesDelTicket(b, sorteo, columnas) {
+      const linea = (texto) => [...aBytes(texto), 0x0a];
+      const separador = linea('-'.repeat(columnas));
+      const contacto = [b.dni && documento(b.dni), b.celular && `Cel ${b.celular}`].filter(Boolean).join(' - ');
+      return [
+        ...INICIAR,
+        ...CENTRAR,
+        ...NEGRITA(true), ...TAMANO(2), ...partirEnLineas(sorteo.negocio, columnas / 2).flatMap(linea), ...TAMANO(1), ...NEGRITA(false),
+        ...partirEnLineas(String(sorteo.titulo).toUpperCase(), columnas).flatMap(linea),
+        ...separador,
+        ...linea('NUMERO'),
+        ...NEGRITA(true), ...TAMANO(4), ...linea(b.numero), ...TAMANO(1),
+        ...linea(posicion(b)), ...NEGRITA(false),
+        ...separador,
+        ...NEGRITA(true), ...partirEnLineas(String(b.nombre).toUpperCase(), columnas).flatMap(linea), ...NEGRITA(false),
+        ...(contacto ? linea(contacto) : []),
+        ...(sorteo.fecha ? linea(`Sorteo ${formatearFecha(sorteo.fecha)}`) : []),
+        ...linea(`Codigo ${b.codigo}`),
+        0x0a,
+        ...AVANZAR_Y_CORTAR,
+      ];
+    }
+
+    async function puerto({ elegirOtra = false } = {}) {
+      if (!elegirOtra) {
+        const conocidos = await navigator.serial.getPorts();
+        if (conocidos.length) return conocidos[0];
+      }
+      return navigator.serial.requestPort();
+    }
+
+    const esperar = (ms) => new Promise((listo) => setTimeout(listo, ms));
+
+    async function imprimirDirecto({ sorteo, participantes, ancho = 80, elegirOtra = false, alAvanzar }) {
+      if (!disponible()) throw new Error('Este navegador no puede conectarse a la ticketera. Usa Chrome o Edge en la computadora.');
+      const boletos = boletosPorNumero(participantes);
+      if (!boletos.length) return 0;
+      const columnas = COLUMNAS[ancho] || COLUMNAS[80];
+      const elegido = await puerto({ elegirOtra });
+      if (!elegido.readable) await elegido.open({ baudRate: 9600 });
+      const escritor = elegido.writable.getWriter();
+      try {
+        for (const [indice, boleto] of boletos.entries()) {
+          await escritor.write(new Uint8Array(bytesDelTicket(boleto, sorteo, columnas)));
+          if (alAvanzar) alAvanzar(indice + 1, boletos.length);
+          await esperar(PAUSA_ENTRE_TICKETS_MS);
+        }
+      } finally {
+        escritor.releaseLock();
+        await elegido.close().catch(() => {});
+      }
+      return boletos.length;
+    }
+
+    return { disponible, imprimir: imprimirDirecto, bytesDelTicket, aBytes };
+  })();
+
+  return { FORMATOS, imprimir, boletosPorNumero, documentoImprimible, formatoPorId, ticketera };
 })();

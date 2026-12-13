@@ -1009,6 +1009,22 @@ function datosParaImprimir(participantes) {
     })),
   };
 }
+async function imprimirDirecto(participantes, elegirOtra) {
+  try {
+    toast('Conectando con la ticketera…');
+    const total = await Impresion.ticketera.imprimir({
+      ...datosParaImprimir(participantes), ancho: 80, elegirOtra,
+      alAvanzar: (hechos, de) => toast(`🖨️ Imprimiendo ${hechos} de ${de}…`),
+    });
+    if (!total) return;
+    toast(`✅ ${total} ticket${total === 1 ? '' : 's'} enviado${total === 1 ? '' : 's'} a la ticketera`, 'ok');
+    marcarImpresos(participantes);
+    renderLista(); renderBell();
+  } catch (err) {
+    if (err && err.name === 'NotFoundError') return toast('No elegiste ninguna ticketera');
+    toast(err && err.name === 'NetworkError' ? 'No se pudo abrir la ticketera. Revisa que esté prendida y emparejada por Bluetooth, y que ningún otro programa la esté usando.' : (err && err.message) || 'No se pudo imprimir', 'bad');
+  }
+}
 function imprimirTickets(participantes) {
   if (!participantes.length) return;
   if (typeof Impresion === 'undefined') return toast('No se pudo cargar el módulo de impresión. Recarga la página.', 'bad');
@@ -1016,9 +1032,16 @@ function imprimirTickets(participantes) {
   const tickets = participantes.reduce((total, p) => total + splitN(p.nums).length, 0);
   const m = modal(`<h2>Imprimir ${tickets} ticket${tickets === 1 ? '' : 's'}</h2>
     <p class="mu sm" style="margin-bottom:12px">Un ticket por cada número, con los datos de su dueño.</p>
-    <div class="sopts">${Impresion.FORMATOS.map(f => `<button class="sopt${f.id === ultimo ? ' on' : ''}" data-formato="${f.id}"><span><b>${esc(f.nombre)}</b><br><small class="mu">${esc(f.detalle)}</small></span>${f.id === ultimo ? '<span>✓</span>' : ''}</button>`).join('')}</div>`);
+    <div class="sopts">${Impresion.ticketera.disponible() ? `<button class="sopt${ultimo === 'directo' ? ' on' : ''}" data-formato="directo"><span><b>🖨️ Directo a la ticketera (Bluetooth)</b><br><small class="mu">80 mm, sin QR, corta en cada número</small></span>${ultimo === 'directo' ? '<span>✓</span>' : ''}</button>` : ''}${Impresion.FORMATOS.map(f => `<button class="sopt${f.id === ultimo ? ' on' : ''}" data-formato="${f.id}"><span><b>${esc(f.nombre)}</b><br><small class="mu">${esc(f.detalle)}</small></span>${f.id === ultimo ? '<span>✓</span>' : ''}</button>`).join('')}</div>
+    ${Impresion.ticketera.disponible() ? '<p class="mu sm" style="margin-top:10px">¿Cambiaste de ticketera? <button class="lnk" data-otra style="background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer">Elegir otra ticketera</button></p>' : ''}`);
   m.addEventListener('click', e => {
-    const opcion = e.target.closest('[data-formato]'); if (!opcion) return;
+    const otra = e.target.closest('[data-otra]');
+    const opcion = otra || e.target.closest('[data-formato]'); if (!opcion) return;
+    if (otra || opcion.dataset.formato === 'directo') {
+      lsSet('formatoImpresion', 'directo');
+      m.close();
+      return imprimirDirecto(participantes, !!otra);
+    }
     const formatoId = opcion.dataset.formato;
     lsSet('formatoImpresion', formatoId);
     Impresion.imprimir({ formatoId, ...datosParaImprimir(participantes), generarQr: qrComoImagen });
