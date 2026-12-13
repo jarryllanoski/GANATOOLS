@@ -162,6 +162,8 @@ const fmtNum = (c, i) => String(i + baseOf(c)).padStart(String((c.cantidad || 1)
 const ext = mime => ({ 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' }[mime] || 'bin');
 const cap = w => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '');
 function maskName(n) { const w = String(n || '').trim().split(/\s+/).filter(Boolean); return w.length ? cap(w[0]) + (w[1] ? ' ' + w[1][0].toUpperCase() + '.' : '') : '—'; }
+// Nombre completo del ganador, que se publica tras el sorteo (solo nombre: nunca DNI ni celular)
+function nombrePublico(n) { const w = String(n || '').trim().split(/\s+/).filter(Boolean); return w.length ? w.map(cap).join(' ') : '—'; }
 function maskCel(c) { c = String(c || ''); return c.length >= 9 ? c[0] + '•• ••• ' + c.slice(-3) : '•••'; }
 function stats(board) {
   const s = { total: board.length, libres: 0, reserv: 0, rev: 0, pag: 0 };
@@ -273,7 +275,21 @@ async function loadRifa(env, id, noExp) {
   if (!row) err('Sorteo no encontrado', 404);
   const r = { id: row.id, cfg: JSON.parse(row.cfg), board: row.board, priv: JSON.parse(row.priv || '{}'), ver: row.ver, act: row.act };
   if (r.cfg._eliminado) err('Sorteo no encontrado', 404);
+  if (r.cfg.resultado && !r.cfg.resultado.pub) await publicarGanadores(env, r);
   return noExp ? r : expire(env, r);
+}
+
+// Sorteos hechos antes de publicar ganadores guardaban el nombre oculto: se completa una sola vez.
+async function publicarGanadores(env, r) {
+  const R = r.cfg.resultado;
+  const { results } = await env.DB.prepare("SELECT nombre,nums FROM part WHERE rifa=? AND est='P'").bind(r.id).all();
+  const dueno = new Map();
+  for (const p of results) for (const n of splitNums(p.nums)) dueno.set(n, p.nombre);
+  const resultado = { ...R, pub: 1, picks: R.picks.map(pk => ({ ...pk, nom: dueno.has(pk.n) ? nombrePublico(dueno.get(pk.n)) : pk.nom })) };
+  const cfg = { ...r.cfg, resultado };
+  const res = await env.DB.prepare('UPDATE rifas SET cfg=?, ver=ver+1 WHERE id=? AND ver=?').bind(JSON.stringify(cfg), r.id, r.ver).run();
+  r.cfg = cfg;
+  if (res.meta.changes) { r.ver++; memDel(r.id); }
 }
 
 // Libera reservas vencidas solo cuando hace falta (cfg._nx = próximo vencimiento)
@@ -356,7 +372,9 @@ async function pubPart(env, id) {
   if (!d) {
     const r = await loadRifa(env, id);
     const { results } = await env.DB.prepare("SELECT nombre,cel,nums,est,creado FROM part WHERE rifa=? AND est IN ('R','V','P') ORDER BY creado").bind(id).all();
-    d = { id, cfg: r.cfg, board: r.board, list: results.map(p => ({ n: maskName(p.nombre), c: maskCel(p.cel), nums: p.nums, e: p.est, t: p.creado })), t: now() };
+    const premiados = new Set((r.cfg.resultado?.picks || []).map(pk => pk.n));
+    const gano = p => p.est === 'P' && splitNums(p.nums).some(n => premiados.has(n));
+    d = { id, cfg: r.cfg, board: r.board, list: results.map(p => ({ n: gano(p) ? nombrePublico(p.nombre) : maskName(p.nombre), c: maskCel(p.cel), nums: p.nums, e: p.est, t: p.creado, ...(gano(p) ? { g: 1 } : {}) })), t: now() };
     memSet('p:' + id, d, CFG.CACHE_MS * 2);
   }
   return J({ ok: true, ...d }, 200, { 'cache-control': 'public, max-age=15' });
@@ -1047,7 +1065,7 @@ async function sortear(env, id, { g = 1, s = 0, force = false }) {
     for (const p of results) for (const n of splitNums(p.nums)) owner.set(n, p);
     const res = {
       t: now(), inicio: now() + CFG.GIRO_ESPERA_MS, seed: r.priv.seed, eh, round: bea.round, beacon: bea.r, snap, g, s, total,
-      picks: picks.map(n => ({ n, nom: maskName(owner.get(n)?.nombre) })),
+      pub: 1, picks: picks.map(n => ({ n, nom: nombrePublico(owner.get(n)?.nombre) })),
       resets: prev ? (prev.resets || 0) + 1 : 0,
     };
     r.cfg = { ...r.cfg, resultado: res, estado: 'sorteada' };

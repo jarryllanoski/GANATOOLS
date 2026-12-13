@@ -1226,6 +1226,7 @@ async function vBoleto(tok, nuevo) {
   let h = cabecera(c) + `
   ${nuevo ? `<div class="banner card" style="background:linear-gradient(135deg,#22c55e26,#4f8ef71a);border-color:#22c55e77">🎉 ¡Ya estás participando!<br><span class="sm mu" style="font-weight:500">Guarda tu ticket: es tu comprobante para el sorteo.</span></div>` : ''}
   ${gane.length ? gane.map(g => `<div class="win">${g.k < R.g ? `🏆 ¡GANASTE EL ${g.k + 1}° PREMIO!<b>${fmtN(c, g.n)}</b>${esc((c.premios || [])[g.k] || '')}` : `🎗️ Quedaste como suplente ${g.k - R.g + 1}<b>${fmtN(c, g.n)}</b>`}</div>`).join('') : ''}
+  ${R ? resultadoHTML(c) : ''}
   <div class="acts">
     <a class="btn wa full" id="bWa" href="${c.wa ? waURL(c.wa, waN) : '#'}" target="_blank">💬 Enviar ${nuevo ? 'mi registro' : ''} por WhatsApp</a>
     <div class="row"><button class="btn sp" id="bDesc">💾 Guardar ticket</button><button class="btn sp" data-c="${esc(linkBoleto(tok))}">🔗 Copiar link</button></div>
@@ -1491,13 +1492,14 @@ function renderPList() {
   const ls = PD.list.filter(p => (pf === 'todos' || p.e === pf) && (!pq || p.n.toLowerCase().includes(pq) || p.c.includes(pq) || splitN(p.nums).some(i => String(i + baseOf(c)) === q || fmtN(c, i) === pq)));
   $('#plist').innerHTML = ls.length ? ls.slice().reverse().map(p => {
     const e = EST[p.e];
-    return `<div class="pl"><div class="av">${esc(p.n[0] || '?')}</div><div class="i"><b>${esc(p.n)}</b><span class="xs mu">${esc(p.c)} · ${fecha(p.t)}</span><div class="ns">${splitN(p.nums).map(i => `<span>${fmtN(c, i)}</span>`).join('')}</div></div><span class="pill ${e.p}">${e.i}</span></div>`;
+    const premio = c.resultado && p.g ? c.resultado.picks.map((pk, k) => ({ ...pk, k })).filter(pk => splitN(p.nums).includes(pk.n)) : [];
+    return `<div class="pl"${premio.length ? ' style="border-color:#22c55e88;background:#22c55e14"' : ''}><div class="av">${premio.length ? '🏆' : esc(p.n[0] || '?')}</div><div class="i"><b>${esc(p.n)}</b>${premio.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:3px 0">${premio.map(pk => `<span class="pill p-ok">${pk.k < c.resultado.g ? `🏆 Ganador ${fmtN(c, pk.n)}` : `🎗️ Suplente ${fmtN(c, pk.n)}`}</span>`).join('')}</div>` : ''}<span class="xs mu">${esc(p.c)} · ${fecha(p.t)}</span><div class="ns">${splitN(p.nums).map(i => `<span>${fmtN(c, i)}</span>`).join('')}</div></div><span class="pill ${e.p}">${e.i}</span></div>`;
   }).join('') : `<p class="mu sm" style="padding:16px 0;text-align:center">${PD.list.length ? 'Sin resultados' : 'Aún no hay participantes. ¡Sé el primero!'}</p>`;
 }
 function resultadoHTML(c) {
   const R = c.resultado;
   return `<div class="card" style="border-color:#2ea04377"><h2>🏆 Resultado del sorteo</h2><p class="sm mu" style="margin-top:-6px">${fechaL(R.t)} · ${R.total} números participaron${R.resets ? ` · <span class="c-warn">sorteo repetido ${R.resets} vez(ces)</span>` : ''}</p>
-    ${R.picks.map((pk, k) => `<div class="res ${k >= R.g ? 'sup' : ''}"><div class="n">${fmtN(c, pk.n)}</div><div class="sp"><b>${k < R.g ? `🏆 ${k + 1}° ${esc((c.premios || [])[k] || 'premio')}` : `🎗️ Suplente ${k - R.g + 1}`}</b><br><span class="sm">${esc(pk.nom)}</span></div></div>`).join('')}
+    ${R.picks.map((pk, k) => `<div class="res ${k >= R.g ? 'sup' : ''}"><div class="n">${fmtN(c, pk.n)}</div><div class="sp"><b>${k < R.g ? `🏆 ${k + 1}° ${esc((c.premios || [])[k] || 'premio')}` : `🎗️ Suplente ${k - R.g + 1}`}</b><br><span style="font-weight:800">${esc(pk.nom)}</span></div></div>`).join('')}
   </div>`;
 }
 function verifHTML(c) {
