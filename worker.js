@@ -282,7 +282,8 @@ async function loadRifa(env, id, noExp) {
 
 // Datos públicos del ganador que se calculan al leer (pueden cambiar si elige el envío después):
 // cuántos tickets tenía en total y de dónde es (solo ciudad o distrito, nunca la dirección).
-const tituloLugar = s => String(s || '').trim().toLowerCase().split(/\s+/).filter(Boolean).map(cap).join(' ');
+const MINUSCULAS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y']);
+const tituloLugar = s => String(s || '').trim().toLowerCase().split(/\s+/).filter(Boolean).map((w, i) => (i && MINUSCULAS.has(w) ? w : cap(w))).join(' ');
 function lugarPublico(json) {
   const a = limpiarAgencia(json); if (!a) return '';
   const o = JSON.parse(a);
